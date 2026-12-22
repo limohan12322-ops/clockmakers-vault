@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Clockmaker's Vault — Escape Room</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#0b0e14;color:#e8dcc3}
+.wrap{max-width:1060px;margin:auto;padding:18px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:4px 0;font-size:clamp(24px,4vw,42px);letter-spacing:.04em;color:#f2c66d}
+.sub{opacity:.85;font-style:italic}
+.hud{display:flex;gap:8px}.pill{background:#1a2030;border:1px solid #445;padding:8px 12px;border-radius:999px}
+button{font:inherit;cursor:pointer;background:#2a2114;color:#f2c66d;border:1px solid #a97c2f;border-radius:10px;padding:9px 14px}
+button:hover{background:#3d2f18}
+#room{position:relative;height:min(62vh,560px);min-height:420px;margin-top:14px;border-radius:18px;overflow:hidden;border:1px solid #55452a;
+background:radial-gradient(ellipse at 50% 0%,#5a4a2f 0,#2b2418 38%,#14100b 75%)}
+.wall{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 118px,rgba(0,0,0,.25) 118px 120px)}
+.floor{position:absolute;left:0;right:0;bottom:0;height:24%;background:linear-gradient(#3a2c1c,#17110a);transform:perspective(300px) rotateX(18deg);transform-origin:bottom}
+.hot{position:absolute;background:none;border:none;color:inherit;padding:0;transition:transform .15s,filter .15s}
+.hot:hover{transform:scale(1.04);filter:brightness(1.25) drop-shadow(0 0 12px #f2c66d)}
+.hot span{display:block;font-size:12px;background:rgba(0,0,0,.65);padding:2px 7px;border-radius:999px;margin-top:2px}
+#clock{left:6%;top:9%;font-size:92px}
+#painting{left:38%;top:7%;width:190px;height:128px;background:linear-gradient(160deg,#274156,#101d2a);border:10px ridge #8a6428;font-size:42px}
+#door{right:5%;top:10%;width:150px;height:320px;background:linear-gradient(90deg,#4a331d,#6b4a26,#3a2814);border:6px solid #211609;border-radius:70px 70px 4px 4px;font-size:54px}
+#door.open{background:radial-gradient(circle at 50% 40%,#fff3c4,#f2c66d 45%,#6b4a26)}
+#shelf{left:5%;bottom:22%;font-size:76px}
+#desk{left:36%;bottom:17%;font-size:96px}
+#machine{right:27%;bottom:19%;font-size:82px}
+#rug{left:38%;bottom:3%;font-size:64px;transform:scaleY(.55)}
+#rug:hover{transform:scaleY(.55) scale(1.05)}
+.panel{margin-top:12px;background:#151a26;border:1px solid #334;border-radius:14px;padding:14px}
+#msg{min-height:52px;font-size:18px;line-height:1.45}
+.inv{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.item{background:#24304a;border:1px solid #5b74a8;color:#dbe7ff;border-radius:999px;padding:7px 12px}
+.item.sel{outline:2px solid #f2c66d}
+#actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;place-items:center;z-index:5}
+.card{background:#1c1710;border:1px solid #a97c2f;border-radius:16px;padding:22px;max-width:440px;width:92%;text-align:center}
+.big{font-size:52px;letter-spacing:.12em;color:#f2c66d}
+.keys{display:grid;grid-template-columns:repeat(3,70px);gap:8px;justify-content:center;margin:14px}
+.journal{opacity:.9;font-size:14px;margin-top:8px}
+@media(max-width:640px){#clock{font-size:58px}#painting{width:120px;height:88px;left:32%}#door{width:104px;height:240px}#desk{font-size:64px;left:30%}#machine{font-size:56px;right:24%}#shelf{font-size:50px}}
+</style></head><body><div class="wrap">
+<header><div><h1>🕰️ The Clockmaker's Vault</h1><div class="sub">You woke in a locked workshop. Midnight is coming. Get out.</div></div>
+<div class="hud"><div class="pill">⏱ <b id="time">00:00</b></div><div class="pill">Hints <b id="hints">0</b></div>
+<button onclick="hint()">Hint</button><button onclick="location.reload()">Restart</button></div></header>
+
+<div id="room"><div class="wall"></div><div class="floor"></div>
+<button class="hot" id="clock" onclick="clickClock()">🕰️<span>Wall clock</span></button>
+<button class="hot" id="painting" onclick="clickPainting()">🌙⭐<span>Painting</span></button>
+<button class="hot" id="door" onclick="clickDoor()">🔒<span>Vault door</span></button>
+<button class="hot" id="shelf" onclick="clickShelf()">📚<span>Bookshelf</span></button>
+<button class="hot" id="desk" onclick="clickDesk()">🗄️<span>Desk drawer</span></button>
+<button class="hot" id="machine" onclick="clickMachine()">⚙️<span>Machine</span></button>
+<button class="hot" id="rug" onclick="clickRug()">🟥<span>Rug</span></button>
+</div>
+
+<div class="panel"><div id="msg">The door is locked with a 4-digit keypad — but the keypad has no power. Explore the room. Click things.</div>
+<div class="inv" id="inv"><i>Inventory empty</i></div><div id="actions"></div>
+<div class="journal" id="journal">📓 Journal: keypad needs power.</div></div>
+</div>
+
+<div class="modal" id="modal"><div class="card" id="card"></div></div>
+
+<script>
+let S={inv:[],sel:null,rug:false,drawer:false,clockDone:false,gear:false,power:false,hints:0,start:Date.now(),done:false,books:[]};
+const $=id=>document.getElementById(id);
+setInterval(()=>{if(S.done)return;let s=Math.floor((Date.now()-S.start)/1000);$("time").textContent=String(s/60|0).padStart(2,"0")+":"+String(s%60).padStart(2,"0")},500);
+function say(t){$("msg").textContent=t}
+function note(t){$("journal").textContent="📓 Journal: "+t}
+function snd(f=660){try{let a=new(window.AudioContext||webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.35);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.4)}catch(e){}}
+function give(x){if(!S.inv.includes(x)){S.inv.push(x);renderInv();snd(880)}}
+function renderInv(){$("inv").innerHTML=S.inv.length?S.inv.map(x=>`<button class="item ${S.sel===x?'sel':''}" onclick="selectItem('${x}')">${x}</button>`).join(""):"<i>Inventory empty</i>"}
+function selectItem(x){S.sel=S.sel===x?null:x;renderInv();say(S.sel?`Selected ${x}. Now click where to use it.`:"Deselected.")}
+function actions(list){$("actions").innerHTML=list.map((a,i)=>`<button onclick="runAction(${i})">${a[0]}</button>`).join("");window._acts=list}
+function runAction(i){window._acts[i][1]()}
+function clearActions(){$("actions").innerHTML=""}
+
+function clickRug(){clearActions();if(!S.rug){S.rug=true;give("🗝️ Brass key");say("Under the rug: a brass key. Classic clockmaker.");note("Found a brass key under the rug.")}
+else say("Just dust and a very judgmental rug.")}
+function clickDesk(){clearActions();if(S.drawer){say("The drawer is open and empty now.");return}
+if(S.sel==="🗝️ Brass key"){S.drawer=true;give("🪛 Screwdriver");say("The key turns. Inside: a screwdriver and a note — “Time stopped when the moon was highest: 11:47.”");note("Note says time stopped at 11:47.");S.sel=null;renderInv()}
+else say("Locked drawer. It needs a small brass key. Select the key first, then click the drawer.")}
+function clickPainting(){clearActions();say("A night sky. Under the moon, four tiny stars are painted: 🔴 🔵 🟢 🟡 — in that order.");note("Painting star order: red, blue, green, yellow.")}
+function clickShelf(){if(S.gear){say("The bookshelf has done its job.");return}
+say("Four loose books can be pulled: red, blue, green, yellow. Pull them in the right order.");
+actions([["🔴 Red",()=>book("red")],["🔵 Blue",()=>book("blue")],["🟢 Green",()=>book("green")],["🟡 Yellow",()=>book("yellow")]])}
+function book(c){S.books.push(c);snd(440+S.books.length*80);let want=["red","blue","green","yellow"];
+if(c!==want[S.books.length-1]){S.books=[];say("CLUNK. Wrong order — the books reset. The painting knows the order.");return}
+if(S.books.length===4){S.gear=true;give("⚙️ Gear");clearActions();say("A hidden compartment pops open: a heavy gear!");note("Got a gear from the bookshelf.")}
+else say(`Click… ${S.books.length} of 4. Keep going.`)}
+let hh=9,mm=20;
+function clickClock(){if(S.clockDone){say("The clock ticks happily at 11:47.");return}
+showClock()}
+function showClock(){$("modal").style.display="grid";$("card").innerHTML=`<h2>Set the clock</h2><div class="big">${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")}</div>
+<div class="keys"><button onclick="hh=(hh+1)%24;showClock()">Hour +</button><button onclick="mm=(mm+1)%60;showClock()">Min +</button><button onclick="mm=(mm+10)%60;showClock()">Min +10</button></div>
+<button onclick="tryClock()">Wind it up</button> <button onclick="closeModal()">Step back</button>`}
+function tryClock(){if(hh===11&&mm===47){S.clockDone=true;closeModal();snd(990);say("DING! A panel under the clock slides open — inside is a fuse. You take it.");give("🔌 Fuse");note("Clock set to 11:47. Got a fuse.")}
+else{snd(180);say("Tick… tick… nothing happens. That time means nothing here.");closeModal()}}
+function clickMachine(){clearActions();if(S.power){say("The machine hums. The keypad by the door is lit.");return}
+if(!S.inv.includes("⚙️ Gear")){say("A machine with a missing gear, no fuse, and loose screws. It powers the door keypad.");return}
+if(!S.inv.includes("🔌 Fuse")){say("The gear fits, but there's no fuse. Something in this room must hide one.");return}
+if(S.sel!=="🪛 Screwdriver"){say("Gear and fuse are ready. Select the screwdriver, then click the machine to bolt it all in.");return}
+S.power=true;S.sel=null;renderInv();snd(1200);say("Gear in, fuse in, screws tight. WHIRR — the door keypad lights up!");note("Power restored. The keypad wants 4 digits.")}
+let code="";
+function clickDoor(){if(S.done)return;if(!S.power){say("Dead keypad. No power, no escape. Fix the machine first.");return}
+code="";showPad()}
+function showPad(){$("modal").style.display="grid";$("card").innerHTML=`<h2>Vault keypad</h2><div class="big">${(code+"____").slice(0,4)}</div>
+<div class="keys">${[1,2,3,4,5,6,7,8,9,"C",0,"⌫"].map(k=>`<button onclick="key('${k}')">${k}</button>`).join("")}</div>
+<button onclick="tryCode()">Unlock</button> <button onclick="closeModal()">Step back</button><p>What 4 digits would a clockmaker choose?</p>`}
+function key(k){if(k==="C")code="";else if(k==="⌫")code=code.slice(0,-1);else if(code.length<4)code+=k;snd(700);showPad()}
+function tryCode(){if(code==="1147"){closeModal();win()}else{snd(160);code="";showPad();say("BZZT. Wrong code.")}}
+function closeModal(){$("modal").style.display="none"}
+function win(){S.done=true;let s=Math.floor((Date.now()-S.start)/1000);$("door").classList.add("open");$("door").innerHTML="🌅<span>OPEN!</span>";snd(1320);
+let rank=s<180&&S.hints===0?"🏆 Master Clockmaker":s<360?"🥇 Sharp Escape Artist":"🎉 You Escaped";
+say(`${rank}! Out in ${Math.floor(s/60)}m ${s%60}s with ${S.hints} hint(s). The code was 11:47 — the time time stopped.`)}
+function hint(){S.hints++;$("hints").textContent=S.hints;
+say(!S.rug?"Hint: check under things you walk on.":!S.drawer?"Hint: select the brass key, then click the desk drawer.":
+!S.clockDone?"Hint: the note's time, 11:47, belongs on the clock.":!S.gear?"Hint: painting star order = book order: red, blue, green, yellow.":
+!S.power?"Hint: select the screwdriver, then click the machine.":"Hint: the keypad code is the time time stopped — 1147.")}
+</script></body></html>
